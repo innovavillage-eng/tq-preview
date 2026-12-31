@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<meta name="referrer" content="strict-origin">
+<title>إينوفا فيليج (Innova Village)</title>
+<meta property="og:title" content="إينوفا فيليج (Innova Village)">
+<meta property="og:description" content="نسخة للمراجعة">
+<style>body{margin:0;min-height:100vh;display:grid;place-items:center;font:20px/1.8 Tahoma,sans-serif;background:#1e1d23;color:#fff;text-align:center;padding:20px;box-sizing:border-box}</style>
+</head>
+<body>
+<p id="m">جاري الفتح</p>
+<script>
+(async () => {
+  const note = document.getElementById('m');
+  try {
+    const link = /^#(k[\w-]{43})(?:\.|$)/.exec(location.hash);
+    let kept = '';
+    try { kept = sessionStorage.getItem('k') || ''; } catch { /* storage is blocked */ }
+    const linkKey = link ? link[1] : kept;
+    if (!linkKey) throw new Error('no key');
+    const raw = Uint8Array.from(atob(linkKey.slice(1).replace(/-/g, '+').replace(/_/g, '/') + '='), (c) => c.charCodeAt());
+    const key = await crypto.subtle.importKey('raw', raw, 'AES-GCM', false, ['decrypt']);
+    const data = new Uint8Array(await (await fetch('data.bin', { cache: 'no-cache' })).arrayBuffer());
+    const plain = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: data.slice(0, 12) }, key, data.slice(12));
+    const { html, files } = await new Response(new Blob([plain]).stream().pipeThrough(new DecompressionStream('gzip'))).json();
+    try { sessionStorage.setItem('k', linkKey); } catch { /* the link itself still works */ }
+    const made = [];
+    const swap = (text) => made.reduce((t, [name, url]) => t.split(name).join(url), text);
+    for (const f of files) {
+      const body = f.text ? swap(f.body) : Uint8Array.from(atob(f.body), (c) => c.charCodeAt());
+      made.push([f.name, URL.createObjectURL(new Blob([body], { type: f.type }))]);
+    }
+    window.linkKey = linkKey;
+    if (!link) history.replaceState(null, '', '#' + linkKey);
+    document.open();
+    document.write(swap(html));
+    document.close();
+  } catch {
+    note.textContent = 'الرابط ناقص. اطلب الرابط الكامل.';
+  }
+})();
+</script>
+</body>
+</html>
