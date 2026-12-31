@@ -23,13 +23,18 @@
     if (!linkKey) throw new Error('no key');
     const raw = Uint8Array.from(atob(linkKey.slice(1).replace(/-/g, '+').replace(/_/g, '/') + '='), (c) => c.charCodeAt());
     const key = await crypto.subtle.importKey('raw', raw, 'AES-GCM', false, ['decrypt']);
-    const unlock = async (name) => {
+    const open = async (name) => {
       const data = new Uint8Array(await (await fetch(name, { cache: 'no-cache' })).arrayBuffer());
-      const plain = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: data.slice(0, 12) }, key, data.slice(12));
+      return crypto.subtle.decrypt({ name: 'AES-GCM', iv: data.slice(0, 12) }, key, data.slice(12));
+    };
+    const unlock = async (name) => {
+      const plain = await open(name);
       return new Response(new Blob([plain]).stream().pipeThrough(new DecompressionStream('gzip'))).json();
     };
-    const { html, files, art = [] } = await unlock('data.bin');
+    const { html, files, art = [], sound = [] } = await unlock('data.bin');
     const opened = {};
+    const heard = {};
+    window.openSound = (slug) => (heard[slug] ??= open(`s${sound.indexOf(`${slug}.m4a`) + 1}.bin`).then((b) => URL.createObjectURL(new Blob([b], { type: 'audio/mp4' }))).catch((e) => { delete heard[slug]; throw e; }));
     window.openArt = (slug) => (opened[slug] ??= unlock(`a${art.indexOf(slug) + 1}.bin`).then((own) => Object.fromEntries(Object.entries(own).map(([k, v]) => [k, `data:image/webp;base64,${v}`]))));
     try { sessionStorage.setItem('k', linkKey); } catch { /* the link itself still works */ }
     const made = [];
