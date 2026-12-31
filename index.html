@@ -23,9 +23,14 @@
     if (!linkKey) throw new Error('no key');
     const raw = Uint8Array.from(atob(linkKey.slice(1).replace(/-/g, '+').replace(/_/g, '/') + '='), (c) => c.charCodeAt());
     const key = await crypto.subtle.importKey('raw', raw, 'AES-GCM', false, ['decrypt']);
-    const data = new Uint8Array(await (await fetch('data.bin', { cache: 'no-cache' })).arrayBuffer());
-    const plain = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: data.slice(0, 12) }, key, data.slice(12));
-    const { html, files } = await new Response(new Blob([plain]).stream().pipeThrough(new DecompressionStream('gzip'))).json();
+    const unlock = async (name) => {
+      const data = new Uint8Array(await (await fetch(name, { cache: 'no-cache' })).arrayBuffer());
+      const plain = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: data.slice(0, 12) }, key, data.slice(12));
+      return new Response(new Blob([plain]).stream().pipeThrough(new DecompressionStream('gzip'))).json();
+    };
+    const { html, files, art = [] } = await unlock('data.bin');
+    const opened = {};
+    window.openArt = (slug) => (opened[slug] ??= unlock(`a${art.indexOf(slug) + 1}.bin`).then((own) => Object.fromEntries(Object.entries(own).map(([k, v]) => [k, `data:image/webp;base64,${v}`]))));
     try { sessionStorage.setItem('k', linkKey); } catch { /* the link itself still works */ }
     const made = [];
     const swap = (text) => made.reduce((t, [name, url]) => t.split(name).join(url), text);

@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<meta name="referrer" content="no-referrer">
+<title>إينوفا فيليج (Innova Village)</title>
+<meta property="og:title" content="إينوفا فيليج (Innova Village)">
+<meta property="og:description" content="نسخة للمراجعة">
+<style>#m{margin:0;min-height:100vh;display:grid;place-items:center;font:20px/1.8 Tahoma,sans-serif;background:#1e1d23;color:#fff;text-align:center;padding:20px;box-sizing:border-box}body{margin:0}</style>
+</head>
+<body>
+<div id="root"><p id="m">جاري الفتح. أول مرة تأخذ لحظات</p></div>
+<script>
+(async () => {
+  const note = document.getElementById('m');
+  try {
+    const link = /^#(k[\w-]{43})/.exec(location.hash);
+    let kept = '';
+    try { kept = sessionStorage.getItem('k') || ''; } catch { /* storage is blocked */ }
+    const linkKey = link ? link[1] : kept;
+    if (!linkKey) throw new Error('no key');
+    const raw = Uint8Array.from(atob(linkKey.slice(1).replace(/-/g, '+').replace(/_/g, '/') + '='), (c) => c.charCodeAt());
+    const key = await crypto.subtle.importKey('raw', raw, 'AES-GCM', false, ['decrypt']);
+    const locked = new Uint8Array(await (await fetch('data.bin', { cache: 'no-cache' })).arrayBuffer());
+    const plain = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: locked.slice(0, 12) }, key, locked.slice(12));
+    const all = await new Response(new Blob([plain]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
+    try { sessionStorage.setItem('k', linkKey); } catch { /* the link itself still works */ }
+    const size = new DataView(all).getUint32(0, true);
+    const list = JSON.parse(new TextDecoder().decode(new Uint8Array(all, 4, size)));
+    const TYPES = { css: 'text/css', js: 'text/javascript', woff2: 'font/woff2', png: 'image/png', wasm: 'application/wasm' };
+    const files = {}; let at = 4 + size;
+    for (const [name, length] of list) { files[name] = all.slice(at, at + length); at += length; }
+    const made = {};
+    const url = (name, body) => (made[name] = URL.createObjectURL(new Blob([body], { type: TYPES[name.split('.').pop()] || 'application/octet-stream' })));
+    const text = (name) => Object.entries(made).reduce((t, [n, u]) => t.split('./' + n).join(u).split(n).join(u), new TextDecoder().decode(files[name]));
+    for (const name of Object.keys(files)) if (!/\.(js|css)$/.test(name)) url(name, files[name]);
+    const style = document.createElement('link'); style.rel = 'stylesheet'; style.href = url('app.css', text('app.css')); document.head.append(style);
+    const script = document.createElement('script'); script.type = 'module'; script.src = url('app.js', text('app.js')); document.body.append(script);
+  } catch {
+    note.textContent = 'الرابط ناقص. اطلب الرابط الكامل.';
+  }
+})();
+</script>
+</body>
+</html>
